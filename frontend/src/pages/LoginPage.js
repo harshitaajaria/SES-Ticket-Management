@@ -15,7 +15,11 @@ export default function LoginPage() {
     setError('');
     setLoading(true);
     try {
-      const { data } = await api.post('/auth/login', form);
+      const payload = {
+        employeeId: form.employeeId.trim().toLowerCase(),
+        password: form.password
+      };
+      const { data } = await api.post('/auth/login', payload);
       login(data.user, data.token);
       navigate('/dashboard');
     } catch (err) {
@@ -63,7 +67,11 @@ export default function LoginPage() {
 
         <p style={{ textAlign: 'center', marginTop: 16, fontSize: 14, color: '#6b7280' }}>
           Not registered?{' '}
-          <Link to="/register" style={{ color: '#4f46e5', fontWeight: 600 }}>Register here</Link>
+          <Link to="/register" style={{ color: '#4f46e5', fontWeight: 600 }}>Register here</Link>{' '}
+          <span style={{ color: '#9ca3af' }}>(manager access only)</span>
+        </p>
+        <p style={{ textAlign: 'center', marginTop: 8, fontSize: 13, color: '#9ca3af' }}>
+          Tip: use <strong>manager1</strong> / <strong>123456</strong> for the seeded manager account.
         </p>
       </div>
     </div>

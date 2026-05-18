@@ -6,7 +6,7 @@
 
 body {
   font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
-  background: #f0f2f5;
+  background: #f8f9fa;
   color: #333;
 }
 
@@ -98,7 +98,15 @@ label {
 .error-msg {
   color: #ef4444;
   font-size: 13px;
-  margin-top: 4px;
+}
+
+@media (max-width: 768px) {
+  .container {
+    padding: 16px 8px;
+  }
+  .card {
+    padding: 16px;
+  }
 }
 
 .page-title {

@@ -1,59 +1,112 @@
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import api from '../api';
+import './DashboardPage.css';
 
 export default function DashboardPage() {
   const { user } = useAuth();
   const navigate = useNavigate();
+  const [stats, setStats] = useState({ total: 0, open: 0, inProgress: 0, resolved: 0 });
+  const [tickets, setTickets] = useState([]);
+
+  useEffect(() => {
+    fetchStats();
+  }, []);
+
+  const fetchStats = async () => {
+    try {
+      const res = await api.get('/tickets/my-tickets');
+      const tickets = res.data;
+      setTickets(tickets);
+      setStats({
+        total: tickets.length,
+        open: tickets.filter(t => t.status === 'Open').length,
+        inProgress: tickets.filter(t => ['Moderation', 'Fixing', 'Testing'].includes(t.status)).length,
+        resolved: tickets.filter(t => t.status === 'Resolved').length,
+      });
+    } catch (err) {
+      console.error(err);
+    }
+  };
 
   const cards = [
     {
-      icon: '📁',
-      title: 'Projects',
-      desc: 'View and manage your assigned projects',
-      action: () => navigate('/projects'),
-      color: '#4f46e5',
+      icon: '🎫',
+      title: 'Total Tickets',
+      value: stats.total,
+      color: '#3498db',
     },
     {
-      icon: '➕',
-      title: 'Create Ticket',
-      desc: 'Raise a new bug or feature ticket',
-      action: () => navigate('/create-ticket'),
-      color: '#0891b2',
+      icon: '🟢',
+      title: 'Open',
+      value: stats.open,
+      color: '#2ecc71',
     },
     {
-      icon: '📋',
-      title: 'My Pendency',
-      desc: 'Tickets assigned to you',
-      action: () => navigate('/my-pendency'),
-      color: '#d97706',
+      icon: '🟡',
+      title: 'In Progress',
+      value: stats.inProgress,
+      color: '#f39c12',
+    },
+    {
+      icon: '🔵',
+      title: 'Resolved',
+      value: stats.resolved,
+      color: '#9b59b6',
     },
   ];
 
   return (
-    <div className="container">
-      <div style={{ marginBottom: 32 }}>
-        <h1 style={{ fontSize: 26, fontWeight: 700, color: '#111827' }}>
-          Welcome back, {user?.name}!
-        </h1>
-        <p style={{ color: '#6b7280', marginTop: 4 }}>Employee ID: {user?.employeeId}</p>
+    <div className="dashboard">
+      <div className="dashboard-header">
+        <h1>Welcome back, {user?.name}!</h1>
+        <p>Employee ID: {user?.employeeId} | Role: {user?.role}</p>
       </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 20 }}>
+      <div className="stats-grid">
         {cards.map((card) => (
-          <div
-            key={card.title}
-            className="card"
-            onClick={card.action}
-            style={{ cursor: 'pointer', transition: 'transform 0.15s, box-shadow 0.15s', borderTop: `4px solid ${card.color}` }}
-            onMouseEnter={(e) => { e.currentTarget.style.transform = 'translateY(-3px)'; e.currentTarget.style.boxShadow = '0 8px 20px rgba(0,0,0,0.12)'; }}
-            onMouseLeave={(e) => { e.currentTarget.style.transform = 'none'; e.currentTarget.style.boxShadow = '0 2px 8px rgba(0,0,0,0.08)'; }}
-          >
-            <div style={{ fontSize: 36, marginBottom: 12 }}>{card.icon}</div>
-            <h3 style={{ fontSize: 18, fontWeight: 700, color: '#111827', marginBottom: 6 }}>{card.title}</h3>
-            <p style={{ color: '#6b7280', fontSize: 14 }}>{card.desc}</p>
+          <div key={card.title} className="stat-card" style={{ borderTopColor: card.color }}>
+            <div className="stat-icon">{card.icon}</div>
+            <div className="stat-content">
+              <h3>{card.value}</h3>
+              <p>{card.title}</p>
+            </div>
           </div>
         ))}
+      </div>
+
+      <div className="dashboard-tables">
+        {user?.role === 'MANAGER' && (
+          <div className="manager-ticket-table">
+            <h2>Ticket Ownership</h2>
+            <p>Track which user currently holds each ticket.</p>
+            <div className="table-responsive">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Ticket</th>
+                    <th>Project</th>
+                    <th>Status</th>
+                    <th>Assigned To</th>
+                    <th>Last Updated</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {tickets.map((ticket) => (
+                    <tr key={ticket._id}>
+                      <td>{ticket.ticketId}</td>
+                      <td>{ticket.project?.name || 'N/A'}</td>
+                      <td>{ticket.status}</td>
+                      <td>{ticket.assignedTo?.name || 'Unassigned'}</td>
+                      <td>{new Date(ticket.updatedAt).toLocaleDateString()}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );

@@ -1,85 +1,152 @@
 import React, { useEffect, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
+import { useAuth } from '../context/AuthContext';
 import api from '../api';
-
-const statusClass = { 'Open': 'open', 'In Progress': 'inprogress', 'Testing': 'testing', 'Done': 'done' };
-const priorityClass = { 'High': 'high', 'Medium': 'medium', 'Low': 'low' };
-const typeClass = { 'Bug': 'bug', 'Feature': 'feature' };
+import TicketDetailModal from '../components/TicketDetailModal';
 
 export default function TicketListPage() {
+  const { user } = useAuth();
   const { projectId } = useParams();
   const [tickets, setTickets] = useState([]);
+  const [filteredTickets, setFilteredTickets] = useState([]);
   const [project, setProject] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [selectedTicket, setSelectedTicket] = useState(null);
+  const [filters, setFilters] = useState({
+    status: '',
+    priority: '',
+    module: '',
+    assignedTo: '',
+    dateRange: ''
+  });
   const navigate = useNavigate();
 
   useEffect(() => {
-    Promise.all([
-      api.get(`/projects/${projectId}`),
-      api.get(`/tickets/project/${projectId}`),
-    ]).then(([proj, tix]) => {
-      setProject(proj.data);
-      setTickets(tix.data);
-      setLoading(false);
-    });
+    fetchData();
   }, [projectId]);
 
-  if (loading) return <div className="container"><p>Loading tickets...</p></div>;
+  useEffect(() => {
+    applyFilters();
+  }, [tickets, filters]);
+
+  const fetchData = async () => {
+    try {
+      const [projRes, tixRes] = await Promise.all([
+        api.get(`/projects/${projectId}`),
+        api.get(`/tickets/project/${projectId}`)
+      ]);
+      setProject(projRes.data);
+      setTickets(tixRes.data);
+      setLoading(false);
+    } catch (err) {
+      console.error(err);
+    }
+  };
+
+  const applyFilters = () => {
+    let filtered = tickets;
+    if (filters.status) filtered = filtered.filter(t => t.status === filters.status);
+    if (filters.priority) filtered = filtered.filter(t => t.priority === filters.priority);
+    if (filters.module) filtered = filtered.filter(t => t.module === filters.module);
+    if (filters.assignedTo) filtered = filtered.filter(t => t.assignedTo?.name === filters.assignedTo);
+    setFilteredTickets(filtered);
+  };
+
+  const getStatusBadge = (status) => {
+    const colors = {
+      Open: 'blue',
+      Moderation: 'purple',
+      Fixing: 'orange',
+      Testing: 'yellow',
+      Resolved: 'green',
+      'On Hold': 'gray'
+    };
+    return <span className={`badge ${colors[status]}`}>{status}</span>;
+  };
+
+  const getPriorityBadge = (priority) => {
+    const colors = { High: 'red', Medium: 'orange', Low: 'green' };
+    return <span className={`badge ${colors[priority]}`}>{priority}</span>;
+  };
+
+  if (loading) return <div className="ticket-list"><p>Loading tickets...</p></div>;
 
   return (
-    <div className="container">
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 20 }}>
+    <div className="ticket-list">
+      <div className="header">
         <div>
-          <button className="btn btn-secondary" onClick={() => navigate('/projects')} style={{ marginBottom: 8, fontSize: 13 }}>
-            ← Back to Projects
-          </button>
-          <h1 className="page-title" style={{ marginBottom: 0 }}>{project?.name} — Tickets</h1>
+          <button onClick={() => navigate('/projects')} className="back-btn">← Back to Projects</button>
+          <h1>{project?.name} — Tickets</h1>
         </div>
-        <button className="btn btn-primary" onClick={() => navigate('/create-ticket', { state: { projectId } })}>
-          + Create Ticket
-        </button>
-      </div>
-
-      <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
-        {tickets.length === 0 ? (
-          <p style={{ padding: 32, textAlign: 'center', color: '#6b7280' }}>No tickets found for this project.</p>
-        ) : (
-          <table>
-            <thead>
-              <tr>
-                <th>Ticket ID</th>
-                <th>Title</th>
-                <th>Type</th>
-                <th>Priority</th>
-                <th>Status</th>
-                <th>Assigned To</th>
-                <th>Details</th>
-              </tr>
-            </thead>
-            <tbody>
-              {tickets.map((t) => (
-                <tr key={t._id}>
-                  <td style={{ fontWeight: 600, color: '#4f46e5' }}>{t.ticketId}</td>
-                  <td>{t.title}</td>
-                  <td><span className={`badge badge-${typeClass[t.type]}`}>{t.type}</span></td>
-                  <td><span className={`badge badge-${priorityClass[t.priority]}`}>{t.priority}</span></td>
-                  <td><span className={`badge badge-${statusClass[t.status]}`}>{t.status}</span></td>
-                  <td>{t.assignedTo?.name || '—'}</td>
-                  <td>
-                    <button
-                      className="btn btn-secondary"
-                      style={{ padding: '4px 12px', fontSize: 13 }}
-                      onClick={() => navigate(`/tickets/${t._id}`)}
-                    >
-                      👁 View
-                    </button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+        {user.role === 'MANAGER' && (
+          <button onClick={() => navigate('/create-ticket', { state: { projectId } })} className="create-btn">
+            + Create Ticket
+          </button>
         )}
       </div>
+
+      <div className="filters">
+        <select value={filters.status} onChange={(e) => setFilters({ ...filters, status: e.target.value })}>
+          <option value="">All Status</option>
+          <option>Open</option>
+          <option>Moderation</option>
+          <option>Fixing</option>
+          <option>Testing</option>
+          <option>Resolved</option>
+          <option>On Hold</option>
+        </select>
+        <select value={filters.priority} onChange={(e) => setFilters({ ...filters, priority: e.target.value })}>
+          <option value="">All Priority</option>
+          <option>High</option>
+          <option>Medium</option>
+          <option>Low</option>
+        </select>
+        <select value={filters.module} onChange={(e) => setFilters({ ...filters, module: e.target.value })}>
+          <option value="">All Modules</option>
+          {project?.modules?.map(m => <option key={m}>{m}</option>)}
+        </select>
+        <input
+          type="text"
+          placeholder="Assigned To"
+          value={filters.assignedTo}
+          onChange={(e) => setFilters({ ...filters, assignedTo: e.target.value })}
+        />
+      </div>
+
+      <div className="tickets-table">
+        <table>
+          <thead>
+            <tr>
+              <th>Ticket ID</th>
+              <th>Title</th>
+              <th>Module</th>
+              <th>Priority</th>
+              <th>Status</th>
+              <th>Assigned To</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            {filteredTickets.map((t) => (
+              <tr key={t._id} onClick={() => setSelectedTicket(t)} className="ticket-row">
+                <td>{t.ticketId}</td>
+                <td>{t.title}</td>
+                <td>{t.module || '-'}</td>
+                <td>{getPriorityBadge(t.priority)}</td>
+                <td>{getStatusBadge(t.status)}</td>
+                <td>{t.assignedTo?.name || 'Unassigned'}</td>
+                <td>
+                  <button onClick={(e) => { e.stopPropagation(); setSelectedTicket(t); }}>View</button>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+
+      {selectedTicket && (
+        <TicketDetailModal ticket={selectedTicket} onClose={() => setSelectedTicket(null)} onUpdate={fetchData} />
+      )}
     </div>
   );
 }

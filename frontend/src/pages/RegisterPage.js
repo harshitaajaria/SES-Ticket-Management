@@ -1,23 +1,54 @@
-import React, { useState } from 'react';
-import { useNavigate, Link } from 'react-router-dom';
+import React, { useState, useEffect } from 'react';
 import api from '../api';
-import { useAuth } from '../context/AuthContext';
+
+function createRandomEmployeeId() {
+  return `emp${Math.floor(1000 + Math.random() * 9000)}`;
+}
+
+function createRandomPassword() {
+  const chars = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789!@#$%';
+  return Array.from({ length: 10 }, () => chars[Math.floor(Math.random() * chars.length)]).join('');
+}
 
 export default function RegisterPage() {
-  const [form, setForm] = useState({ employeeId: '', name: '', password: '' });
+  const [users, setUsers] = useState([]);
+  const [form, setForm] = useState({ employeeId: '', name: '', password: '', role: 'DEVELOPER', team: '' });
+  const [generatedCreds, setGeneratedCreds] = useState(null);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
-  const { login } = useAuth();
-  const navigate = useNavigate();
+
+  useEffect(() => {
+    fetchUsers();
+  }, []);
+
+  const fetchUsers = async () => {
+    try {
+      const res = await api.get('/auth/users');
+      setUsers(res.data);
+    } catch (err) {
+      console.error(err);
+    }
+  };
+
+  const handleGenerate = () => {
+    const employeeId = createRandomEmployeeId();
+    const password = createRandomPassword();
+    setForm((prev) => ({ ...prev, employeeId, password }));
+    setGeneratedCreds({ employeeId, password });
+  };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError('');
     setLoading(true);
     try {
-      const { data } = await api.post('/auth/register', form);
-      login(data.user, data.token);
-      navigate('/dashboard');
+      await api.post('/auth/register', {
+        ...form,
+        employeeId: form.employeeId.trim(),
+      });
+      setForm({ employeeId: '', name: '', password: '', role: 'DEVELOPER', team: '' });
+      setGeneratedCreds(null);
+      fetchUsers();
     } catch (err) {
       setError(err.response?.data?.message || 'Registration failed');
     } finally {
@@ -26,55 +57,103 @@ export default function RegisterPage() {
   };
 
   return (
-    <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', background: '#f0f2f5' }}>
-      <div className="card" style={{ width: 380 }}>
-        <div style={{ textAlign: 'center', marginBottom: 28 }}>
-          <div style={{ fontSize: 32, marginBottom: 8 }}>🎫</div>
-          <h2 style={{ fontSize: 22, fontWeight: 700, color: '#111827' }}>Create Account</h2>
-          <p style={{ color: '#6b7280', fontSize: 14, marginTop: 4 }}>Register as a new employee</p>
-        </div>
-
-        <form onSubmit={handleSubmit}>
-          <div className="form-group">
-            <label>Employee ID</label>
-            <input
-              type="text"
-              placeholder="e.g. emp001"
-              value={form.employeeId}
-              onChange={(e) => setForm({ ...form, employeeId: e.target.value })}
-              required
-            />
-          </div>
-          <div className="form-group">
-            <label>Full Name</label>
-            <input
-              type="text"
-              placeholder="Your full name"
-              value={form.name}
-              onChange={(e) => setForm({ ...form, name: e.target.value })}
-              required
-            />
-          </div>
-          <div className="form-group">
-            <label>Password</label>
-            <input
-              type="password"
-              placeholder="Choose a password"
-              value={form.password}
-              onChange={(e) => setForm({ ...form, password: e.target.value })}
-              required
-            />
-          </div>
-          {error && <p className="error-msg" style={{ marginBottom: 12 }}>{error}</p>}
-          <button className="btn btn-primary" type="submit" disabled={loading} style={{ width: '100%', padding: '10px' }}>
-            {loading ? 'Registering...' : 'Register'}
+    <div className="register">
+      <h1>User Registration</h1>
+      <div className="register-content">
+        <div className="register-form">
+          <h2>Register New User</h2>
+          <p style={{ marginBottom: 16, color: '#6b7280' }}>
+            Only signed-in managers can create new users. Use the button below to auto-generate credentials.
+          </p>
+          <button type="button" className="btn btn-secondary" onClick={handleGenerate} style={{ marginBottom: 20 }}>
+            Generate employee ID & password
           </button>
-        </form>
-
-        <p style={{ textAlign: 'center', marginTop: 16, fontSize: 14, color: '#6b7280' }}>
-          Already registered?{' '}
-          <Link to="/login" style={{ color: '#4f46e5', fontWeight: 600 }}>Sign in</Link>
-        </p>
+          {generatedCreds && (
+            <div className="generated-credentials" style={{ marginBottom: 16, padding: 12, background: '#f8fafc', borderRadius: 8 }}>
+              <p><strong>Generated Employee ID:</strong> {generatedCreds.employeeId}</p>
+              <p><strong>Generated Password:</strong> {generatedCreds.password}</p>
+            </div>
+          )}
+          <form onSubmit={handleSubmit}>
+            <div className="form-group">
+              <label>Employee ID</label>
+              <input
+                type="text"
+                placeholder="e.g. emp001"
+                value={form.employeeId}
+                onChange={(e) => setForm({ ...form, employeeId: e.target.value })}
+                required
+              />
+            </div>
+            <div className="form-group">
+              <label>Full Name</label>
+              <input
+                type="text"
+                placeholder="Full name"
+                value={form.name}
+                onChange={(e) => setForm({ ...form, name: e.target.value })}
+                required
+              />
+            </div>
+            <div className="form-group">
+              <label>Password</label>
+              <input
+                type="password"
+                placeholder="Password"
+                value={form.password}
+                onChange={(e) => setForm({ ...form, password: e.target.value })}
+                required
+              />
+            </div>
+            <div className="form-group">
+              <label>Role</label>
+              <select
+                value={form.role}
+                onChange={(e) => setForm({ ...form, role: e.target.value })}
+              >
+                <option>MANAGER</option>
+                <option>DEVELOPER</option>
+                <option>TESTER</option>
+              </select>
+            </div>
+            <div className="form-group">
+              <label>Team</label>
+              <input
+                type="text"
+                placeholder="Team name"
+                value={form.team}
+                onChange={(e) => setForm({ ...form, team: e.target.value })}
+              />
+            </div>
+            {error && <p className="error-msg">{error}</p>}
+            <button type="submit" disabled={loading}>
+              {loading ? 'Registering...' : 'Register User'}
+            </button>
+          </form>
+        </div>
+        <div className="users-list">
+          <h2>Registered Users</h2>
+          <table>
+            <thead>
+              <tr>
+                <th>Employee ID</th>
+                <th>Name</th>
+                <th>Role</th>
+                <th>Team</th>
+              </tr>
+            </thead>
+            <tbody>
+              {users.map(user => (
+                <tr key={user._id}>
+                  <td>{user.employeeId}</td>
+                  <td>{user.name}</td>
+                  <td>{user.role}</td>
+                  <td>{user.team || '-'}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       </div>
     </div>
   );
